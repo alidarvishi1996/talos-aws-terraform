@@ -1,0 +1,27 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+*.tfplan
+*.plan
+tfplan
+crash*.log
+*.log
+.terraformrc
+terraform.rc
+
+# Local input values and generated client credentials
+*.tfvars
+*.tfvars.json
+kubeconfig.yaml
+talosconfig.yaml
+
+# Local AWS credentials and private keys
+.aws/
+*.pem
+*.key
+
+# Local registry credentials, TLS private keys, and image layers
+ops/registry/registry.env
+ops/registry/runtime/
+!ops/registry/runtime/.gitkeep

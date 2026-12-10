@@ -1,0 +1,35 @@
+# Copy this file to terraform.tfvars and edit it for your local environment.
+
+# Cluster identity and in-cluster networking
+cluster_name               = "mycluster"
+cluster_domain             = "dev.net"
+pod_subnets                = ["10.250.0.0/16"]
+service_subnets            = ["10.10.0.0/16"]
+cluster_api_endpoint       = null # For HA, provide a reachable HTTPS load-balancer URL.
+schedule_on_control_planes = true
+
+# Talos and Kubernetes versions
+talos_version      = "v1.14.7"
+kubernetes_version = "1.37.0"
+
+# Local Floci endpoint and simulated AWS location
+floci_endpoint    = "http://127.0.0.1:4567"
+region             = "us-east-1"
+availability_zone  = "us-east-1a"
+network_cidr       = "10.78.1.0/24"
+
+# Map keys are node hostnames; host_offset selects the IP in network_cidr.
+bootstrap_control_plane = "master01"
+control_planes = {
+  master01 = { host_offset = 10, instance_type = "t2.xlarge", vcpu = 4, memory_mib = 8192, system_disk_gib = 80 }
+}
+workers = {
+  worker01 = { host_offset = 11, instance_type = "t3.medium", vcpu = 2, memory_mib = 4096, system_disk_gib = 40 }
+  worker02 = { host_offset = 12, instance_type = "t3.medium", vcpu = 2, memory_mib = 4096, system_disk_gib = 40 }
+}
+
+# Local authenticated OCI registry; keep credentials out of this file.
+registry_mirror_enabled  = true
+registry_mirror_endpoint = "192.168.150.1:5000"
+registry_mirror_sources  = ["factory.talos.dev", "ghcr.io", "registry.k8s.io", "docker.io", "quay.io"]
+registry_ca_file         = "ops/registry/runtime/certs/ca.crt"

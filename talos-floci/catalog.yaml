@@ -1,0 +1,8 @@
+defaultDockerImage: floci-talos:v1.14.7
+images:
+  - imageId: ami-0a105000000000147
+    name: talos-container-v1.14.7
+    dockerImage: floci-talos:v1.14.7
+    description: Talos Linux container platform
+    architecture: x86_64
+    creationDate: '2026-12-01T00:00:00Z'

@@ -1,0 +1,17 @@
+services:
+  registry:
+    image: registry:3
+    restart: unless-stopped
+    ports:
+      - "${REGISTRY_BIND_ADDRESS:?Run ops/registry/bootstrap.sh first}:${REGISTRY_PORT:?Run ops/registry/bootstrap.sh first}:5000"
+    environment:
+      REGISTRY_HTTP_ADDR: 0.0.0.0:5000
+      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/registry.crt
+      REGISTRY_HTTP_TLS_KEY: /certs/registry.key
+      REGISTRY_AUTH: htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: Talos Lab Registry
+      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
+    volumes:
+      - ./runtime/data:/var/lib/registry
+      - ./runtime/certs:/certs:ro
+      - ./runtime/auth:/auth:ro
