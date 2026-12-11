@@ -2,10 +2,11 @@ services:
   registry:
     image: registry:3
     restart: unless-stopped
-    ports:
-      - "${REGISTRY_BIND_ADDRESS:?Run ops/registry/bootstrap.sh first}:${REGISTRY_PORT:?Run ops/registry/bootstrap.sh first}:5000"
+    # Host networking avoids Docker's published-port hairpin path. That path
+    # timed out for host-side BuildKit requests to the Docker bridge address.
+    network_mode: host
     environment:
-      REGISTRY_HTTP_ADDR: 0.0.0.0:5000
+      REGISTRY_HTTP_ADDR: "${REGISTRY_BIND_ADDRESS:?Run ops/registry/bootstrap.sh first}:${REGISTRY_PORT:?Run ops/registry/bootstrap.sh first}"
       REGISTRY_HTTP_TLS_CERTIFICATE: /certs/registry.crt
       REGISTRY_HTTP_TLS_KEY: /certs/registry.key
       REGISTRY_AUTH: htpasswd

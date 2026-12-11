@@ -1,0 +1,13 @@
+services:
+  haproxy:
+    image: ${HAPROXY_IMAGE:-haproxy:3.2-alpine}
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    command:
+      - haproxy
+      - -W
+      - -db
+      - -f
+      - /usr/local/etc/haproxy/haproxy.cfg

@@ -34,6 +34,35 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin is require
 mkdir -p "$certs_dir" "$auth_dir" "$data_dir"
 chmod 700 "$runtime_dir" "$certs_dir" "$auth_dir" "$data_dir"
 
+create_registry_leaf_certificate() {
+  local temporary_dir
+  temporary_dir="$(mktemp -d "$certs_dir/.registry-cert.XXXXXX")"
+  trap 'rm -rf -- "${temporary_dir:-}" "$certs_dir/ca.srl"' RETURN
+
+  openssl req -new -newkey rsa:3072 -nodes -sha256 \
+    -subj "/CN=${registry_bind_address}" \
+    -keyout "$temporary_dir/registry.key" \
+    -out "$temporary_dir/registry.csr"
+  cat > "$temporary_dir/registry.ext" <<EXT
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=IP:${registry_bind_address}
+EXT
+  openssl x509 -req -in "$temporary_dir/registry.csr" \
+    -CA "$certs_dir/ca.crt" -CAkey "$certs_dir/ca.key" -CAcreateserial \
+    -out "$temporary_dir/registry.crt" -days 825 -sha256 \
+    -extfile "$temporary_dir/registry.ext"
+
+  chmod 600 "$temporary_dir/registry.key"
+  chmod 644 "$temporary_dir/registry.crt"
+  mv -f -- "$temporary_dir/registry.key" "$certs_dir/registry.key"
+  mv -f -- "$temporary_dir/registry.crt" "$certs_dir/registry.crt"
+  rm -rf -- "$temporary_dir"
+  temporary_dir=""
+  trap - RETURN
+}
+
 certs_complete=true
 for cert_file in ca.key ca.crt registry.key registry.crt; do
   [[ -s "$certs_dir/$cert_file" ]] || certs_complete=false
@@ -45,17 +74,10 @@ if [[ "$certs_complete" != true ]]; then
   done
 
   openssl req -x509 -newkey rsa:4096 -sha256 -days 3650 -nodes -subj "/CN=Talos Lab Registry CA" -keyout "$certs_dir/ca.key" -out "$certs_dir/ca.crt"
-  openssl req -new -newkey rsa:3072 -nodes -sha256 -subj "/CN=${registry_bind_address}" -keyout "$certs_dir/registry.key" -out "$certs_dir/registry.csr"
-  cat > "$certs_dir/registry.ext" <<EXT
-basicConstraints=critical,CA:FALSE
-keyUsage=critical,digitalSignature,keyEncipherment
-extendedKeyUsage=serverAuth
-subjectAltName=IP:${registry_bind_address}
-EXT
-  openssl x509 -req -in "$certs_dir/registry.csr" -CA "$certs_dir/ca.crt" -CAkey "$certs_dir/ca.key" -CAcreateserial -out "$certs_dir/registry.crt" -days 825 -sha256 -extfile "$certs_dir/registry.ext"
-  rm -f "$certs_dir/registry.csr" "$certs_dir/registry.ext" "$certs_dir/ca.srl"
+  create_registry_leaf_certificate
 elif ! openssl x509 -in "$certs_dir/registry.crt" -noout -ext subjectAltName | grep -Fq "IP Address:${registry_bind_address}"; then
-  fail "The existing Registry certificate does not cover ${registry_bind_address}. Back up the runtime directory, rotate the registry certificate, then reapply the Talos mirror configuration."
+  printf 'Registry bind address changed; renewing the server certificate with the existing local CA.\n'
+  create_registry_leaf_certificate
 fi
 
 chmod 600 "$certs_dir/ca.key" "$certs_dir/registry.key"

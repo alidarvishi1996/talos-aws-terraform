@@ -1,0 +1,24 @@
+global
+  log stdout format raw local0
+  maxconn 4096
+
+defaults
+  log global
+  mode tcp
+  option tcplog
+  timeout connect 5s
+  timeout client 1h
+  timeout server 1h
+  timeout tunnel 1h
+
+frontend kubernetes_api
+  bind ${bind_address}:${bind_port}
+  default_backend kubernetes_control_planes
+
+backend kubernetes_control_planes
+  balance ${balance_algorithm}
+  option tcp-check
+  default-server inter 3s fall 3 rise 2
+%{ for node in control_planes ~}
+  server ${node.name} ${node.ip}:6443 check
+%{ endfor ~}

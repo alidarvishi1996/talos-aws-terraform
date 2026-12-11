@@ -1,0 +1,40 @@
+# Local Floci HA example. This project simulates AWS APIs locally; it does not
+# create real AWS resources. Copy this to terraform.tfvars only after reviewing
+# the Docker-host addresses and resource sizes for your machine.
+
+cluster_name               = "mycluster-ha"
+cluster_domain             = "dev.net"
+pod_subnets                = ["10.250.0.0/16"]
+service_subnets            = ["10.10.0.0/16"]
+cluster_api_endpoint       = null # Terraform derives https://haproxy_bind_address:haproxy_port.
+schedule_on_control_planes = false
+
+haproxy_enabled           = true
+haproxy_bind_address      = "172.17.0.1" # Docker host's default bridge; use a reachable, assigned host IP.
+haproxy_port              = 6443
+haproxy_balance_algorithm = "roundrobin"
+haproxy_image             = "haproxy:3.2-alpine"
+
+talos_version      = "v1.14.7"
+kubernetes_version = "1.37.0"
+ntp_servers        = ["time.cloudflare.com"] # Use a reachable local NTP IP when offline.
+
+floci_endpoint   = "http://127.0.0.1:4567"
+region            = "us-east-1"
+availability_zone = "us-east-1a"
+network_cidr      = "10.78.1.0/24"
+
+bootstrap_control_plane = "master01"
+control_planes = {
+  master01 = { host_offset = 10, instance_type = "t2.xlarge", vcpu = 4, memory_mib = 8192, system_disk_gib = 80 }
+  master02 = { host_offset = 11, instance_type = "t2.xlarge", vcpu = 4, memory_mib = 8192, system_disk_gib = 80 }
+  master03 = { host_offset = 12, instance_type = "t2.xlarge", vcpu = 4, memory_mib = 8192, system_disk_gib = 80 }
+}
+workers = {
+  worker01 = { host_offset = 13, instance_type = "t3.medium", vcpu = 2, memory_mib = 4096, system_disk_gib = 40 }
+}
+
+registry_mirror_enabled  = true
+registry_mirror_endpoint = "172.17.0.1:5000" # Must match REGISTRY_BIND_ADDRESS and the certificate SAN.
+registry_mirror_sources  = ["factory.talos.dev", "ghcr.io", "registry.k8s.io", "docker.io", "quay.io"]
+registry_ca_file         = "ops/registry/runtime/certs/ca.crt"

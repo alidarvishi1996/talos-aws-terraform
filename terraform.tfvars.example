@@ -5,12 +5,24 @@ cluster_name               = "mycluster"
 cluster_domain             = "dev.net"
 pod_subnets                = ["10.250.0.0/16"]
 service_subnets            = ["10.10.0.0/16"]
-cluster_api_endpoint       = null # For HA, provide a reachable HTTPS load-balancer URL.
+cluster_api_endpoint       = null # For external HA, set a stable HTTPS load-balancer URL; leave null for local HAProxy.
 schedule_on_control_planes = true
+
+# Local HAProxy runs in host-network mode on the Docker host. Keep it disabled
+# for a single control plane; for HA, use 3/5/... control planes and set the
+# Docker host address reachable by all Talos containers.
+haproxy_enabled           = false
+haproxy_bind_address      = null
+haproxy_port              = 6443
+haproxy_balance_algorithm = "roundrobin"
+haproxy_image             = "haproxy:3.2-alpine"
 
 # Talos and Kubernetes versions
 talos_version      = "v1.14.7"
 kubernetes_version = "1.37.0"
+# Connected option: requires DNS and outbound NTP (UDP/123). For an isolated
+# lab, replace the hostname with a reachable local NTP server IP.
+ntp_servers = ["time.cloudflare.com"]
 
 # Local Floci endpoint and simulated AWS location
 floci_endpoint    = "http://127.0.0.1:4567"
@@ -30,6 +42,6 @@ workers = {
 
 # Local authenticated OCI registry; keep credentials out of this file.
 registry_mirror_enabled  = true
-registry_mirror_endpoint = "192.168.150.1:5000"
+registry_mirror_endpoint = "172.17.0.1:5000" # Docker host's default bridge; use a reachable, assigned host IP.
 registry_mirror_sources  = ["factory.talos.dev", "ghcr.io", "registry.k8s.io", "docker.io", "quay.io"]
 registry_ca_file         = "ops/registry/runtime/certs/ca.crt"

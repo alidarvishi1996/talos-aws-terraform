@@ -26,6 +26,17 @@ locals {
   nodes      = merge(var.control_planes, var.workers)
   ips        = { for name, node in local.nodes : name => cidrhost(var.network_cidr, node.host_offset) }
   base_image = "${var.registry_mirror_enabled ? var.registry_mirror_endpoint : "ghcr.io"}/siderolabs/talos:${var.talos_version}"
+  haproxy_config = var.haproxy_enabled ? templatefile("${path.module}/ops/haproxy/haproxy.cfg.tftpl", {
+    bind_address      = var.haproxy_bind_address
+    bind_port         = var.haproxy_port
+    balance_algorithm = var.haproxy_balance_algorithm
+    control_planes = [
+      for name in sort(keys(var.control_planes)) : {
+        name = name
+        ip   = local.ips[name]
+      }
+    ]
+  }) : ""
 }
 
 resource "aws_vpc" "cluster" {
@@ -65,10 +76,20 @@ data "aws_ami" "talos" {
 }
 
 resource "terraform_data" "image" {
-  triggers_replace = [local.base_image, filesha256("${path.module}/image/Dockerfile")]
+  triggers_replace = [
+    local.base_image,
+    filesha256("${path.module}/image/Dockerfile"),
+    filesha256("${path.module}/scripts/build-talos-image.sh"),
+  ]
+
   provisioner "local-exec" {
-    environment = { BASE_IMAGE = local.base_image, NODE_IMAGE = "floci-talos:${var.talos_version}" }
-    command     = "docker build --build-arg TALOS_IMAGE=\"$BASE_IMAGE\" -t \"$NODE_IMAGE\" ./image"
+    environment = {
+      BASE_IMAGE              = local.base_image
+      NODE_IMAGE              = "floci-talos:${var.talos_version}"
+      REGISTRY_MIRROR_ENABLED = tostring(var.registry_mirror_enabled)
+      REGISTRY_ENDPOINT       = var.registry_mirror_endpoint == null ? "" : var.registry_mirror_endpoint
+    }
+    command = "bash scripts/build-talos-image.sh"
   }
 }
 
@@ -103,6 +124,39 @@ resource "terraform_data" "limits" {
       docker update --cpus "$CPUS" --memory "$RAM" --memory-swap "$SWAP_LIMIT" "$guest"
     SH
   }
+}
+
+resource "terraform_data" "haproxy" {
+  count = var.haproxy_enabled ? 1 : 0
+
+  input = {
+    project_root = path.module
+    image        = var.haproxy_image
+  }
+
+  triggers_replace = [sha256(jsonencode({ config = local.haproxy_config, image = var.haproxy_image }))]
+
+  provisioner "local-exec" {
+    command = "bash \"${path.module}/scripts/haproxy.sh\" provision"
+
+    environment = {
+      HAPROXY_CONFIG_B64 = base64encode(local.haproxy_config)
+      HAPROXY_IMAGE      = var.haproxy_image
+      HAPROXY_PROJECT    = "talos-aws-kubernetes-api"
+    }
+  }
+
+  provisioner "local-exec" {
+    when    = destroy
+    command = "bash \"${self.input.project_root}/scripts/haproxy.sh\" down"
+
+    environment = {
+      HAPROXY_IMAGE   = self.input.image
+      HAPROXY_PROJECT = "talos-aws-kubernetes-api"
+    }
+  }
+
+  depends_on = [terraform_data.limits]
 }
 
 output "node_ips" {

@@ -1,7 +1,8 @@
 locals {
   endpoint          = local.ips[var.bootstrap_control_plane]
-  api_endpoint      = coalesce(var.cluster_api_endpoint, "https://${local.endpoint}:6443")
+  api_endpoint      = var.haproxy_enabled ? "https://${var.haproxy_bind_address}:${var.haproxy_port}" : coalesce(var.cluster_api_endpoint, "https://${local.endpoint}:6443")
   control_plane_ips = [for name in keys(var.control_planes) : local.ips[name]]
+  time_sync_patch   = yamlencode({ machine = { time = { servers = var.ntp_servers } } })
   mirror_patches = var.registry_mirror_enabled ? [yamlencode({
     machine = { registries = {
       mirrors = { for source in var.registry_mirror_sources : source => {
@@ -38,7 +39,8 @@ data "talos_machine_configuration" "node" {
       dnsDomain      = var.cluster_domain
       podSubnets     = var.pod_subnets
       serviceSubnets = var.service_subnets
-    })
+    }),
+    local.time_sync_patch
     ], local.mirror_patches, contains(keys(var.control_planes), each.key) ? [
     yamlencode({ cluster = { etcd = { advertisedSubnets = [aws_subnet.nodes.cidr_block] } } }),
     ] : [], contains(keys(var.control_planes), each.key) && var.schedule_on_control_planes ? [
@@ -51,7 +53,7 @@ resource "talos_machine_configuration_apply" "node" {
   client_configuration        = talos_machine_secrets.cluster.client_configuration
   machine_configuration_input = data.talos_machine_configuration.node[each.key].machine_configuration
   node                        = aws_instance.node[each.key].private_ip
-  depends_on                  = [terraform_data.limits]
+  depends_on                  = [terraform_data.limits, terraform_data.haproxy]
   lifecycle {
     replace_triggered_by = [aws_instance.node[each.key].id]
   }

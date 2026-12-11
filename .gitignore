@@ -12,6 +12,8 @@ terraform.rc
 
 # Local input values and generated client credentials
 *.tfvars
+!terraform.tfvars.example
+!terraform.tfvars.ha.example
 *.tfvars.json
 kubeconfig.yaml
 talosconfig.yaml
@@ -25,3 +27,7 @@ talosconfig.yaml
 ops/registry/registry.env
 ops/registry/runtime/
 !ops/registry/runtime/.gitkeep
+
+# Generated local HAProxy configuration and temporary render files
+/ops/haproxy/haproxy.cfg
+/ops/haproxy/.haproxy.cfg.*

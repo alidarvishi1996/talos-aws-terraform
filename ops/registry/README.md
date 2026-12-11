@@ -14,9 +14,11 @@ docker compose --env-file ops/registry/runtime/compose.env \
   -f ops/registry/compose.yaml up -d
 ```
 
-`REGISTRY_BIND_ADDRESS` must be an IPv4 address reachable from the Docker host and from Floci/Talos containers. `REGISTRY_PORT` defaults to the example value `5000`. Set the same `host:port` in `terraform.tfvars` as `registry_mirror_endpoint`.
+`REGISTRY_BIND_ADDRESS` must be an IPv4 address configured on the Docker host and reachable from Floci/Talos containers. This lab uses `172.17.0.1`, the Docker host's default bridge address; confirm the address exists and is reachable before using it. Avoid using a Floci VPC bridge address because Terraform destroy/recreate can remove that interface. `REGISTRY_PORT` defaults to `5000`. Set the same `host:port` in `terraform.tfvars` as `registry_mirror_endpoint`.
 
-The bootstrap script creates a local CA, a server certificate, a random registry password, an `htpasswd` entry, and the Compose environment file. It reuses existing runtime files. Generated certificates, credentials, registry data, and compose settings live under `ops/registry/runtime/`, which is ignored by Git. Back up this directory securely if the registry contents need to survive a host rebuild.
+The Registry uses Docker host networking and binds directly to `REGISTRY_BIND_ADDRESS:REGISTRY_PORT`. This avoids the Docker published-port path, which can fail for requests originating on the host or in BuildKit when targeting the host's own bridge address. The Registry remains protected by TLS and authentication. Its image content is stored in the bind-mounted `runtime/data` directory; recreating the container does not delete that data.
+
+The bootstrap script creates a local CA, a server certificate, a random registry password, an `htpasswd` entry, and the Compose environment file. It reuses existing runtime files. Generated certificates, credentials, registry data, and compose settings live under `ops/registry/runtime/`, which is ignored by Git. Back up this directory securely if the registry contents need to survive a host rebuild. If `REGISTRY_BIND_ADDRESS` changes, bootstrap renews only the server certificate using the existing CA. The CA, credentials, and image data are preserved.
 
 ## Trust the CA on the Docker host
 
@@ -29,7 +31,7 @@ sudo install -m 0644 ops/registry/runtime/certs/ca.crt \
   "/etc/docker/certs.d/$registry/ca.crt"
 ```
 
-The CA certificate is also embedded in the Talos machine configuration when `registry_ca_file` is set. Do not copy the CA private key (`ca.key`) to clients.
+The CA certificate is also embedded in the Talos machine configuration when `registry_ca_file` is set. The Terraform Talos image build authenticates to the private base-image registry using a short-lived Docker config under the system temporary directory; credentials are not written to the user's persistent Docker config. Do not copy the CA private key (`ca.key`) to clients.
 
 ## Terraform and authentication
 
@@ -37,7 +39,7 @@ The example settings in `terraform.tfvars` are:
 
 ```hcl
 registry_mirror_enabled  = true
-registry_mirror_endpoint = "192.168.150.1:5000"
+registry_mirror_endpoint = "172.17.0.1:5000"
 registry_mirror_sources  = ["factory.talos.dev", "ghcr.io", "registry.k8s.io", "docker.io", "quay.io"]
 registry_ca_file         = "ops/registry/runtime/certs/ca.crt"
 ```
